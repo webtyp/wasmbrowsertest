@@ -83,8 +83,6 @@ func run(ctx context.Context, args []string, errOutput io.Writer, flagSet *flag.
 		return errors.New("Please pass a wasm file as a parameter")
 	}
 
-	wasmFile = args[wasmFileIndex]
-
 	// Handle our flags manually in the args before wasmFile?
 	// Or just clean args to remove our flags and parse?
 
@@ -210,30 +208,33 @@ func run(ctx context.Context, args []string, errOutput io.Writer, flagSet *flag.
 	}
 	defer shutdownHTTPServer()
 
-	opts := chromedp.DefaultExecAllocatorOptions[:]
-	opts = append(opts, chromedp.ExecPath(devbrowser.ResolveChromeExecPath()))
-
+	var browserCtx context.Context
 	if os.Getenv("WASM_HEADLESS") == "off" {
+		opts := chromedp.DefaultExecAllocatorOptions[:]
 		opts = append(opts,
+			chromedp.ExecPath(devbrowser.ResolveChromeExecPath()),
 			chromedp.Flag("headless", false),
 		)
+		// WSL needs the GPU disabled. See issue #10
+		if runtime.GOOS == "linux" && isWSL() {
+			opts = append(opts, chromedp.DisableGPU)
+		}
+		allocCtx, cancelAllocCtx := chromedp.NewExecAllocator(ctx, opts...)
+		defer cancelAllocCtx()
+		var cancelCtx context.CancelFunc
+		browserCtx, cancelCtx = chromedp.NewContext(allocCtx)
+		defer cancelCtx()
+	} else {
+		lease, err := devbrowser.AcquireHeadless(ctx)
+		if err != nil {
+			return err
+		}
+		defer lease.Close()
+		browserCtx = lease.Context()
 	}
 
-	// WSL needs the GPU disabled. See issue #10
-	if runtime.GOOS == "linux" && isWSL() {
-		opts = append(opts,
-			chromedp.DisableGPU,
-		)
-	}
-
-	// create chrome instance
-	allocCtx, cancelAllocCtx := chromedp.NewExecAllocator(ctx, opts...)
-	defer cancelAllocCtx()
-	ctx, cancelCtx := chromedp.NewContext(allocCtx)
-	defer cancelCtx()
-
-	chromedp.ListenTarget(ctx, func(ev interface{}) {
-		handleEvent(ctx, ev, logger, *quiet)
+	chromedp.ListenTarget(browserCtx, func(ev interface{}) {
+		handleEvent(browserCtx, ev, logger, *quiet)
 	})
 
 	var exitCode int
@@ -273,7 +274,7 @@ func run(ctx context.Context, args []string, errOutput io.Writer, flagSet *flag.
 		}))
 	}
 
-	err = chromedp.Run(ctx, tasks...)
+	err = chromedp.Run(browserCtx, tasks...)
 	if *quiet {
 		if consoleFilter == nil {
 			// Initialize if not done (though handleEvent should have done it if events fired)
