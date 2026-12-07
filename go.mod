@@ -26,7 +26,7 @@ require (
 	webtyp.com/filetype v0.1.3 // indirect
 	webtyp.com/fmt v1.0.4 // indirect
 	webtyp.com/json v0.5.40 // indirect
-	webtyp.com/lang v0.1.24 // indirect
+	webtyp.com/lang v0.1.25 // indirect
 	webtyp.com/mcp v0.3.37 // indirect
 	webtyp.com/model v0.2.30 // indirect
 	webtyp.com/msgtype v0.1.2 // indirect
