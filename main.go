@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"webtyp.com/devbrowser"
 	"webtyp.com/devbrowser/cdproto/inspector"
@@ -237,6 +238,7 @@ func run(ctx context.Context, args []string, errOutput io.Writer, flagSet *flag.
 		handleEvent(browserCtx, ev, logger, *quiet)
 	})
 
+	uncaughtJS.Store(0)
 	var exitCode int
 	tasks := []chromedp.Action{
 		chromedp.Navigate(url),
@@ -291,6 +293,9 @@ func run(ctx context.Context, args []string, errOutput io.Writer, flagSet *flag.
 	if exitCode != 0 {
 		return fmt.Errorf("exit with status %d", exitCode)
 	}
+	if n := uncaughtJS.Load(); n > 0 {
+		return fmt.Errorf("uncaught JS exception(s): %d", n)
+	}
 	return nil
 }
 
@@ -317,6 +322,7 @@ func copyFile(src, dst string) error {
 // appropriate action.
 var (
 	consoleFilter *ConsoleFilter
+	uncaughtJS    atomic.Int32
 )
 
 func handleEvent(ctx context.Context, ev interface{}, logger *log.Logger, quiet bool) {
@@ -345,6 +351,7 @@ func handleEvent(ctx context.Context, ev interface{}, logger *log.Logger, quiet 
 			consoleFilter.Add(s)
 		}
 	case *cdpruntime.EventExceptionThrown:
+		uncaughtJS.Add(1)
 		if ev.ExceptionDetails != nil {
 			consoleFilter.Flush()
 			details := ev.ExceptionDetails
