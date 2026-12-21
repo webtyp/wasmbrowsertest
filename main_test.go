@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // captureStdout redirects the real os.Stdout to a pipe for the duration of
@@ -178,6 +179,34 @@ func main() {
 			t.Fatal("expected a non-nil error from a panicking wasm binary, got nil")
 		}
 	})
+}
+
+// A test binary that ends with a Go timer still pending must not fail the run: once the program has exited, the page
+// timer that was waiting for it would call into an exited program, and that is not the test's failure.
+func TestRun_ATimerPendingAtExitIsNotAFailure(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "go.mod", "module fixture\n\ngo 1.20\n")
+	writeFile(t, dir, "fixture.go", `
+package main
+
+import "syscall/js"
+
+// main leaves a page timer pending, as time.AfterFunc does, and returns before it fires.
+func main() {
+	js.Global().Call("setTimeout", js.FuncOf(func(this js.Value, args []js.Value) any { return nil }), 50)
+}
+`)
+	wasmFile := buildTestWasm(t, dir)
+
+	waitAfterExit = 300 * time.Millisecond // the timer fires inside this window
+	t.Cleanup(func() { waitAfterExit = 0 })
+	stdout := captureStdout(t)
+	_, err := testRun(t, wasmFile)
+	out := stdout()
+
+	if err != nil {
+		t.Fatalf("a timer left pending at exit failed the run: %v\nstdout:\n%s", err, out)
+	}
 }
 
 func testRun(t *testing.T, wasmFile string, flags ...string) ([]byte, error) {

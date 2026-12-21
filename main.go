@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"webtyp.com/devbrowser"
 	"webtyp.com/devbrowser/cdproto/inspector"
@@ -293,6 +294,7 @@ func run(ctx context.Context, args []string, errOutput io.Writer, flagSet *flag.
 	if exitCode != 0 {
 		return fmt.Errorf("exit with status %d", exitCode)
 	}
+	time.Sleep(waitAfterExit)
 	if n := uncaughtJS.Load(); n > 0 {
 		return fmt.Errorf("uncaught JS exception(s): %d", n)
 	}
@@ -323,6 +325,10 @@ func copyFile(src, dst string) error {
 var (
 	consoleFilter *ConsoleFilter
 	uncaughtJS    atomic.Int32
+
+	// waitAfterExit is how long run waits after the program exits before it counts uncaught exceptions. Zero in use;
+	// a test sets it so that a page timer left pending fires inside the window and the race becomes certain.
+	waitAfterExit time.Duration
 )
 
 func handleEvent(ctx context.Context, ev interface{}, logger *log.Logger, quiet bool) {

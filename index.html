@@ -27,8 +27,18 @@ license that can be found in the LICENSE file.
 		}
 
 		let exitCode = 0;
+		let goInstance = null;
 		function goExit(code) {
 			exitCode = code;
+			// The program is over. A page timer it left pending (a Go runtime wake-up, a setTimeout behind time.AfterFunc)
+			// would call back into an exited program and make wasm_exec.js throw: not the test's failure, and a race with
+			// closing the page. Cancel what is pending and turn the way back in into a no-op.
+			if (goInstance) {
+				if (goInstance._scheduledTimeouts) {
+					for (const timer of goInstance._scheduledTimeouts.values()) clearTimeout(timer);
+				}
+				goInstance._resume = function () {};
+			}
 		}
 		const securityToken = "{{.SecurityToken}}";
 		const fsPath = "/fs";
@@ -140,6 +150,7 @@ license that can be found in the LICENSE file.
 
 		(async() => {
 			const go = new Go();
+			goInstance = go;
 			overrideFS(globalThis.fs);
 			overrideProcess(globalThis.process);
 			go.argv = [{{range $i, $item := .Args}} {{if $i}}, {{end}} "{{$item}}" {{end}}];
