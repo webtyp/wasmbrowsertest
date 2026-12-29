@@ -5,7 +5,7 @@ go 1.26.8
 require (
 	github.com/go-interpreter/wagon v0.6.0
 	github.com/google/pprof v0.0.0-20240727154555-813a5fbdbec8
-	webtyp.com/devbrowser v0.6.60
+	webtyp.com/devbrowser v0.6.61
 	webtyp.com/tinygo v1.0.2
 )
 
@@ -23,7 +23,7 @@ require (
 	webtyp.com/js v0.1.15 // indirect
 	webtyp.com/json v0.5.40 // indirect
 	webtyp.com/lang v0.1.30 // indirect
-	webtyp.com/mcp v0.3.61 // indirect
+	webtyp.com/mcp v0.3.62 // indirect
 	webtyp.com/model v0.3.0 // indirect
 	webtyp.com/router v0.5.32 // indirect
 	webtyp.com/screenshot v0.0.2 // indirect
